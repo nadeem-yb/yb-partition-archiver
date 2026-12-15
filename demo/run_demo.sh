@@ -57,7 +57,9 @@ prod_sql() { sqlc prod appdb "$@"; }
 arch_sql() { sqlc archive archivedb "$@"; }
 prod_val() { prod_sql -At -c "$1"; }
 arch_val() { arch_sql -At -c "$1"; }
-archiver() { "${DC[@]}" exec -T "$@" prod bash /opt/archiver/archive_partitions.sh -e "$ENV_FILE" -f "$LIST"; }
+# The job runs as root in the container: a fresh Docker named volume (/mnt/archive)
+# is root-owned, while the YugabyteDB image's default user is uid 10001.
+archiver() { "${DC[@]}" exec -T -u root "$@" prod bash /opt/archiver/archive_partitions.sh -e "$ENV_FILE" -f "$LIST"; }
 
 REGISTRY_Q="SELECT parent_table, table_name, state, detected_by, partition_range
             FROM partman_archive.partition_registry ORDER BY parent_table, table_name"
@@ -149,7 +151,7 @@ RESTORE_TBL=$(prod_val "SELECT table_name FROM partman_archive.archive_log
                         WHERE parent_table = 'public.order_changes' ORDER BY table_name LIMIT 1")
 RESTORE_NAME=${RESTORE_TBL#*.}
 EXPECTED=$(prod_val "SELECT rows_prod FROM partman_archive.archive_log WHERE table_name = '$RESTORE_TBL'")
-RESTORE_OUT=$("${DC[@]}" exec -T prod bash /opt/archiver/restore_partition.sh -e "$ENV_FILE" "$RESTORE_NAME" \
+RESTORE_OUT=$("${DC[@]}" exec -T -u root prod bash /opt/archiver/restore_partition.sh -e "$ENV_FILE" "$RESTORE_NAME" \
               "host=archive port=$PORT dbname=restoredb user=$SU")
 echo "$RESTORE_OUT" | sed 's/^/   /'
 RESTORED=$(echo "$RESTORE_OUT" | awk '/rows restored:/ {print $NF}')
