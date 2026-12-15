@@ -1,5 +1,7 @@
 # yb-partition-archiver
 
+[![CI](https://github.com/nadeem-yb/yb-partition-archiver/actions/workflows/ci.yml/badge.svg)](https://github.com/nadeem-yb/yb-partition-archiver/actions/workflows/ci.yml)
+
 Automated, verified archiving of expired **pg_partman** partitions on **YugabyteDB**.
 
 Every night the archiver picks up each partition that pg_partman has detached and:
