@@ -1,0 +1,78 @@
+# Kubernetes alternative to the host crontab: runs the archiver daily at 02:00 IST,
+# after the 00:30 pg_partman maintenance job. Apply configmap-example.yaml first.
+#   kubectl apply -f k8s/configmap-example.yaml -f k8s/archive-cronjob.yaml
+#   kubectl -n yb-archiver create job --from=cronjob/yb-partition-archiver manual-run   # run now
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: yb-partition-archiver
+  namespace: yb-archiver
+  annotations:
+    # IRSA: an IAM role with s3:PutObject/GetObject/ListBucket on the prefix and kms:Encrypt/Decrypt/GenerateDataKey
+    eks.amazonaws.com/role-arn: arn:aws:iam::<account-id>:role/<archiver-role>
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: yb-partition-archiver
+  namespace: yb-archiver
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Kolkata
+  concurrencyPolicy: Forbid          # never two runs at once (the lock file is per pod)
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 7
+  jobTemplate:
+    spec:
+      backoffLimit: 0                # a failed partition is retried by the next scheduled run
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            app: yb-partition-archiver
+        spec:
+          serviceAccountName: yb-partition-archiver
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 100
+          containers:
+            - name: archiver
+              image: <registry>/yb-partition-archiver:<tag>
+              # Secret files are root-owned; libpq only accepts a .pgpass that is 0600 and
+              # readable by us, so copy it to /tmp first (PGPASSFILE=/tmp/.pgpass in archive.env).
+              command: ["/bin/bash", "-c"]
+              args:
+                - install -m 0600 /etc/archiver/secret/pgpass /tmp/.pgpass &&
+                  exec /opt/archiver/archive_partitions.sh -e /etc/archiver/archive.env -f /etc/archiver/tables.list
+              resources:
+                requests: { cpu: 250m, memory: 256Mi }
+                limits:   { cpu: "2",  memory: 1Gi }
+              volumeMounts:
+                - { name: config, mountPath: /etc/archiver/archive.env, subPath: archive.env, readOnly: true }
+                - { name: config, mountPath: /etc/archiver/tables.list, subPath: tables.list, readOnly: true }
+                - { name: secret, mountPath: /etc/archiver/secret/pgpass, subPath: pgpass, readOnly: true }
+                - { name: certs,  mountPath: /etc/archiver/certs, readOnly: true }
+                - { name: tmp,    mountPath: /tmp }
+                # TARGET=nfs instead of s3: mount the share and set NFS_DIR=/mnt/archive
+                # - { name: archive-nfs, mountPath: /mnt/archive }
+          volumes:
+            - name: config
+              configMap: { name: yb-partition-archiver }
+            - name: secret              # group-readable via fsGroup; copied to a 0600 file at start
+              secret:
+                secretName: yb-partition-archiver
+                defaultMode: 0440
+                items: [{ key: pgpass, path: pgpass }]
+            - name: certs
+              secret:
+                secretName: yb-partition-archiver
+                items:
+                  - { key: prod_ca.crt, path: prod_ca.crt }
+                  - { key: archive_ca.crt, path: archive_ca.crt }
+            - name: tmp
+              emptyDir: {}
+            # - name: archive-nfs
+            #   nfs: { server: <nfs-server>, path: /export/partition-archive }

@@ -1,0 +1,4 @@
+# Copy to /opt/archiver/.pgpass and chmod 600. One line per cluster:
+# hostname:port:database:username:password
+<prod-primary-host>:5433:<APPDB>:archiver:<prod-password>
+<archive-cluster-host>:5433:<ARCHIVEDB>:archiver:<archive-password>

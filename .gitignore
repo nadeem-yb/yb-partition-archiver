@@ -1,0 +1,17 @@
+# secrets: never commit real passwords or certificates
+.pgpass
+*.pgpass
+certs/
+*.pem
+*.key
+*.crt
+*.local.env
+
+# build / runtime output
+dist/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

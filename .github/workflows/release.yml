@@ -1,0 +1,25 @@
+name: Release
+
+# Push a tag such as v2.0.0 to publish yb-partition-archiver-v2.0.0.tar.gz as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: make lint
+      - run: make package VERSION=${{ github.ref_name }}
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/yb-partition-archiver-${{ github.ref_name }}.tar.gz \
+            --title "${{ github.ref_name }}" --generate-notes

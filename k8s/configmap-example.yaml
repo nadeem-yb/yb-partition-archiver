@@ -1,0 +1,45 @@
+# Settings and table list for the archiver CronJob, plus the Secret that holds
+# the .pgpass file and the clusters' CA certificates. Edit the <placeholders>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: yb-partition-archiver
+  namespace: yb-archiver
+data:
+  archive.env: |
+    PROD_CONN="host=<prod-primary> port=5433 dbname=<APPDB> user=archiver sslmode=verify-full sslrootcert=/etc/archiver/certs/prod_ca.crt"
+    ARCHIVE_CONN="host=<archive-cluster> port=5433 dbname=<ARCHIVEDB> user=archiver sslmode=verify-full sslrootcert=/etc/archiver/certs/archive_ca.crt"
+    PGPASSFILE=/tmp/.pgpass          # copied from the Secret at pod start (see archive-cronjob.yaml)
+
+    TARGET=s3
+    S3_PREFIX="s3://<bucket>/partition-archive"
+    SSE_ARGS="--sse aws:kms --sse-kms-key-id <kms-key-arn>"
+
+    CHUNKS=16
+    LATEST_ONLY=false
+    ARCHIVE_ATTACH=true
+    DROP_AFTER_VALIDATE=true
+  tables.list: |
+    # Parent tables to archive (schema.table), one per line
+    public.order_changes
+    public.payment_events
+---
+# Create this from files rather than committing passwords, e.g.:
+#   kubectl -n yb-archiver create secret generic yb-partition-archiver \
+#     --from-file=pgpass=./.pgpass \
+#     --from-file=prod_ca.crt=./certs/prod_ca.crt \
+#     --from-file=archive_ca.crt=./certs/archive_ca.crt
+apiVersion: v1
+kind: Secret
+metadata:
+  name: yb-partition-archiver
+  namespace: yb-archiver
+type: Opaque
+stringData:
+  pgpass: |
+    <prod-primary-host>:5433:<APPDB>:archiver:<prod-password>
+    <archive-cluster-host>:5433:<ARCHIVEDB>:archiver:<archive-password>
+  prod_ca.crt: |
+    <PEM of the production cluster CA>
+  archive_ca.crt: |
+    <PEM of the archive cluster CA>

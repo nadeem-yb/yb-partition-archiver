@@ -1,0 +1,4 @@
+# Install with:  crontab -e   (as the OS user that owns /opt/archiver)
+# Daily at 02:00 IST, after the 00:30 pg_partman maintenance job.
+CRON_TZ=Asia/Kolkata
+0 2 * * * /opt/archiver/archive_partitions.sh -e /opt/archiver/archive.env -f /opt/archiver/tables.list >> /var/log/archiver/archive_$(date +\%Y\%m).log 2>&1

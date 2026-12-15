@@ -1,0 +1,39 @@
+# Demo: two single-node YugabyteDB clusters (production + archive) and a shared
+# volume standing in for the NFS mount. The production container doubles as the
+# job host: it already has bash, gzip, flock, ysqlsh and ysql_dump.
+name: ybarch-yugabyte
+
+x-yb: &yb
+  image: ${YB_IMAGE:-yugabytedb/yugabyte:2026.1.2.0-b137}
+  restart: "no"
+  environment:
+    TZ: UTC
+  healthcheck:
+    test: ["CMD-SHELL", "/home/yugabyte/bin/ysqlsh -h $$(hostname) -U yugabyte -d yugabyte -Atc 'select 1' >/dev/null"]
+    interval: 5s
+    timeout: 5s
+    retries: 60
+    start_period: 20s
+
+services:
+  prod:
+    <<: *yb
+    hostname: prod
+    command: >
+      bin/yugabyted start --advertise_address=prod --background=false --ui=false
+    volumes:
+      - ..:/opt/archiver:ro            # this repository = /opt/archiver on the job host
+      - archive-nfs:/mnt/archive        # "NFS" archive target
+    ports:
+      - "${PROD_PORT:-15433}:5433"
+
+  archive:
+    <<: *yb
+    hostname: archive
+    command: >
+      bin/yugabyted start --advertise_address=archive --background=false --ui=false
+    ports:
+      - "${ARCHIVE_PORT:-25433}:5433"
+
+volumes:
+  archive-nfs:

@@ -1,0 +1,7 @@
+# Parent tables to archive (schema.table), one per line.
+# Mixed-case names: write them exactly as in partman.part_config (public.OrderChanges)
+# or as a quoted identifier (public."OrderChanges"); both work.
+# Every detached partition of each table is archived, validated and dropped.
+public.order_changes
+public.payment_events
+# public.audit_events        <- uncomment to include

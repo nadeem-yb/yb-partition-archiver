@@ -1,0 +1,4 @@
+# SC1090: the settings file is chosen at run time with -e <file>; it cannot be followed statically.
+disable=SC1090
+# SC2010: restore_partition.sh lists part_NNNN.csv.gz files the archiver itself named; no unusual characters.
+disable=SC2010

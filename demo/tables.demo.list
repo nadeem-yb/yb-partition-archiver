@@ -1,0 +1,4 @@
+# Parent tables archived by the demo.
+public.order_changes
+# mixed-case table, written the way pg_partman stores it (no quotes)
+public.PaymentEvents

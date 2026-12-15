@@ -1,0 +1,38 @@
+# Demo on PostgreSQL 16 (fast, used by CI): production with pg_partman + pg_cron,
+# a plain archive database, and a shared volume standing in for the NFS mount.
+# The production container doubles as the job host (bash, gzip, flock, psql, pg_dump).
+name: ybarch-postgres
+
+x-pg: &pg
+  build: ./postgres
+  image: ybarch-demo-postgres:16
+  restart: "no"
+  environment:
+    POSTGRES_HOST_AUTH_METHOD: trust   # demo only
+    TZ: UTC
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U postgres -h localhost"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+
+services:
+  prod:
+    <<: *pg
+    hostname: prod
+    command: >
+      postgres -c shared_preload_libraries=pg_cron -c cron.database_name=appdb
+    volumes:
+      - ..:/opt/archiver:ro
+      - archive-nfs:/mnt/archive
+    ports:
+      - "${PROD_PORT:-15432}:5432"
+
+  archive:
+    <<: *pg
+    hostname: archive
+    ports:
+      - "${ARCHIVE_PORT:-25432}:5432"
+
+volumes:
+  archive-nfs:
